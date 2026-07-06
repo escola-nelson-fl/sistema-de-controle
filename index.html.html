@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Arquivo Morto e Transferências</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EEF1F6;
+    --card:#FFFFFF;
+    --navy:#1E3352;
+    --navy-dark:#152540;
+    --ochre:#C08829;
+    --ochre-dark:#a06f1f;
+    --ink:#22262B;
+    --muted:#5B6472;
+    --line:#D8DEE8;
+    --green:#3D7A5C;
+    --green-bg:#E5F1EB;
+    --rust:#B4432D;
+    --rust-bg:#FBE8E3;
+    --amber-bg:#FBF1DC;
+    --amber:#8A6416;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--ochre);color:white;}
+
+  header.top{
+    background:var(--navy);
+    color:white;
+    padding:22px clamp(16px,4vw,40px);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:12px;
+    border-bottom:4px solid var(--ochre);
+  }
+  .brand{display:flex; align-items:center; gap:14px;}
+  .brand-mark{
+    height:46px;width:auto;
+    display:flex;align-items:center;justify-content:center;
+    flex-shrink:0;
+  }
+  .brand-mark img{
+    height:100%;width:auto;
+    object-fit:contain;
+    display:block;
+  }
+  .brand h1{
+    font-family:'Zilla Slab',serif;
+    font-weight:600;
+    font-size:1.25rem;
+    margin:0;
+    letter-spacing:.2px;
+  }
+  .brand p{margin:2px 0 0; font-size:.78rem; color:#C7D2E3; letter-spacing:.3px;}
+  .sync-status{
+    font-family:'Space Mono',monospace;
+    font-size:.72rem;
+    color:#C7D2E3;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .sync-dot{width:7px;height:7px;border-radius:50%;background:#7CD9A0;box-shadow:0 0 0 3px rgba(124,217,160,.2);}
+  .sync-dot.saving{background:var(--ochre); animation:pulse 1s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+  button.refresh-btn{
+    background:transparent;border:1px solid #3E5476;color:#DCE4F0;
+    padding:6px 12px;border-radius:7px;font-size:.75rem;cursor:pointer;font-family:'Inter',sans-serif;
+    transition:.15s;
+  }
+  button.refresh-btn:hover{background:#2A4064;}
+
+  /* Folder tabs */
+  .tabs{
+    display:flex;
+    gap:4px;
+    padding:0 clamp(16px,4vw,40px);
+    margin-top:18px;
+    border-bottom:2px solid var(--navy);
+  }
+  .tab{
+    font-family:'Zilla Slab',serif;
+    font-weight:600;
+    font-size:.95rem;
+    padding:11px 22px 10px;
+    background:#DCE3EE;
+    color:var(--muted);
+    border:none;
+    border-radius:8px 8px 0 0;
+    cursor:pointer;
+    position:relative;
+    top:2px;
+    transition:.15s;
+  }
+  .tab.active{
+    background:var(--navy);
+    color:white;
+  }
+  .tab:not(.active):hover{background:#CBD5E4;}
+
+  main{
+    max-width:1180px;
+    margin:0 auto;
+    padding:28px clamp(16px,4vw,40px) 60px;
+  }
+  .panel{display:none;}
+  .panel.active{display:block;}
+
+  .toolbar{
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:18px;
+  }
+  .search-wrap{position:relative; flex:1; min-width:220px; max-width:380px;}
+  input.search{
+    width:100%;
+    padding:10px 14px 10px 34px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    font-size:.88rem;
+    background:white;
+    font-family:'Inter',sans-serif;
+  }
+  input.search:focus{outline:2px solid var(--ochre); outline-offset:1px;}
+  .search-wrap svg{position:absolute; left:10px; top:50%; transform:translateY(-50%); opacity:.4;}
+
+  button.primary{
+    background:var(--ochre);
+    color:white;
+    border:none;
+    padding:10px 18px;
+    border-radius:8px;
+    font-weight:600;
+    font-size:.86rem;
+    cursor:pointer;
+    font-family:'Inter',sans-serif;
+    transition:.15s;
+    white-space:nowrap;
+  }
+  button.primary:hover{background:var(--ochre-dark);}
+  button.primary:focus-visible, button.refresh-btn:focus-visible, .tab:focus-visible{outline:3px solid var(--ochre); outline-offset:2px;}
+
+  .table-wrap{
+    background:var(--card);
+    border-radius:var(--radius);
+    border:1px solid var(--line);
+    overflow-x:auto;
+    box-shadow:0 1px 3px rgba(30,51,82,.06);
+  }
+  table{width:100%; border-collapse:collapse; font-size:.85rem;}
+  thead th{
+    text-align:left;
+    padding:12px 14px;
+    background:#F5F7FA;
+    color:var(--navy);
+    font-weight:600;
+    font-size:.72rem;
+    text-transform:uppercase;
+    letter-spacing:.5px;
+    border-bottom:1px solid var(--line);
+    white-space:nowrap;
+  }
+  tbody td{
+    padding:13px 14px;
+    border-bottom:1px solid #EDF0F4;
+    vertical-align:top;
+  }
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:#FAFBFD;}
+  .protocolo{
+    font-family:'Space Mono',monospace;
+    font-size:.72rem;
+    color:var(--muted);
+    background:#F0F3F8;
+    padding:2px 7px;
+    border-radius:5px;
+    white-space:nowrap;
+  }
+  .name-cell{font-weight:600; color:var(--ink);}
+  .sub{color:var(--muted); font-size:.78rem;}
+
+  .badge{
+    display:inline-block;
+    padding:3px 10px;
+    border-radius:20px;
+    font-size:.72rem;
+    font-weight:600;
+    white-space:nowrap;
+  }
+  .badge.pendente{background:var(--amber-bg); color:var(--amber);}
+  .badge.concluida{background:var(--green-bg); color:var(--green);}
+  .badge.cancelada{background:#EBEBEB; color:#666;}
+  .badge.atrasado{background:var(--rust-bg); color:var(--rust); margin-left:6px;}
+
+  .row-actions{display:flex; gap:6px;}
+  .icon-btn{
+    background:none; border:1px solid var(--line); border-radius:6px;
+    padding:5px 8px; cursor:pointer; color:var(--muted); font-size:.75rem;
+    transition:.15s;
+  }
+  .icon-btn:hover{background:#F0F3F8; color:var(--navy);}
+  .icon-btn.danger:hover{background:var(--rust-bg); color:var(--rust); border-color:var(--rust-bg);}
+
+  .empty{
+    padding:50px 20px;
+    text-align:center;
+    color:var(--muted);
+  }
+  .empty .stamp{
+    font-family:'Zilla Slab',serif;
+    font-size:1.5rem;
+    color:var(--navy);
+    margin-bottom:6px;
+    display:block;
+  }
+
+  /* Modal */
+  .overlay{
+    display:none;
+    position:fixed; inset:0;
+    background:rgba(21,37,64,.55);
+    align-items:center; justify-content:center;
+    padding:20px;
+    z-index:50;
+  }
+  .overlay.active{display:flex;}
+  .modal{
+    background:white;
+    border-radius:12px;
+    max-width:520px;
+    width:100%;
+    max-height:90vh;
+    overflow-y:auto;
+    padding:26px 28px 24px;
+    box-shadow:0 20px 50px rgba(0,0,0,.25);
+  }
+  .modal h2{
+    font-family:'Zilla Slab',serif;
+    font-size:1.2rem;
+    margin:0 0 4px;
+    color:var(--navy);
+  }
+  .modal .modal-sub{color:var(--muted); font-size:.82rem; margin:0 0 20px;}
+  .field{margin-bottom:14px;}
+  .field label{
+    display:block;
+    font-size:.75rem;
+    font-weight:600;
+    color:var(--navy);
+    margin-bottom:5px;
+    letter-spacing:.2px;
+  }
+  .field input, .field select, .field textarea{
+    width:100%;
+    padding:9px 11px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    font-size:.87rem;
+    font-family:'Inter',sans-serif;
+    color:var(--ink);
+    background:#FCFDFE;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{
+    outline:2px solid var(--ochre); outline-offset:1px; background:white;
+  }
+  .field textarea{resize:vertical; min-height:60px;}
+  .field-row{display:flex; gap:12px;}
+  .field-row .field{flex:1;}
+  .field .hint{font-size:.72rem; color:var(--muted); margin-top:4px;}
+  .modal-actions{
+    display:flex; justify-content:flex-end; gap:10px; margin-top:20px;
+    border-top:1px solid var(--line); padding-top:18px;
+  }
+  button.secondary{
+    background:none; border:1px solid var(--line); color:var(--muted);
+    padding:9px 16px; border-radius:8px; font-size:.85rem; cursor:pointer; font-family:'Inter',sans-serif;
+  }
+  button.secondary:hover{background:#F5F7FA;}
+
+  .stats-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(140px,1fr));
+    gap:12px;
+    margin-bottom:22px;
+  }
+  .stat-card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 16px 14px;
+    box-shadow:0 1px 3px rgba(30,51,82,.06);
+  }
+  .stat-card .stat-num{
+    font-family:'Zilla Slab',serif;
+    font-size:1.7rem;
+    font-weight:700;
+    color:var(--navy);
+    line-height:1;
+  }
+  .stat-card .stat-label{
+    font-size:.72rem;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.4px;
+    margin-top:6px;
+  }
+  .stat-card.accent-rust .stat-num{color:var(--rust);}
+  .stat-card.accent-green .stat-num{color:var(--green);}
+  .stat-card.accent-amber .stat-num{color:var(--amber);}
+
+  .export-row{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:30px;}
+
+  .section-title{
+    font-family:'Zilla Slab',serif;
+    font-size:1.05rem;
+    color:var(--navy);
+    margin:0 0 12px;
+  }
+
+  .settings-card{padding:18px 20px; margin-bottom:10px;}
+
+  footer.note{
+    max-width:1180px; margin:0 auto; padding:0 clamp(16px,4vw,40px) 40px;
+    color:var(--muted); font-size:.75rem; line-height:1.5;
+  }
+
+  @media (max-width:640px){
+    .tab{padding:10px 14px; font-size:.85rem;}
+    .toolbar{flex-direction:column; align-items:stretch;}
+    .search-wrap{max-width:none;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ADMIN LOGIN MODAL (only used to unlock the Relatório tab) -->
+<div class="overlay" id="authOverlay">
+  <div class="modal" style="max-width:400px;">
+
+    <div id="setupScreen" style="display:none;">
+      <h2>Configurar administrador</h2>
+      <p class="modal-sub">Ninguém configurou o administrador ainda. Defina o CPF e a senha de quem terá acesso à aba Relatório.</p>
+      <form id="formSetup">
+        <div class="field">
+          <label for="setupAdminCpf">CPF do administrador</label>
+          <input type="text" id="setupAdminCpf" placeholder="000.000.000-00" required>
+        </div>
+        <div class="field">
+          <label for="setupAdminSenha">Senha do administrador (até 6 caracteres)</label>
+          <input type="text" id="setupAdminSenha" maxlength="6" required>
+        </div>
+        <p class="hint" id="setupError" style="display:none; color:var(--rust);"></p>
+        <div class="modal-actions" style="justify-content:flex-end; padding-top:6px;">
+          <button type="button" class="secondary" id="cancelSetup">Cancelar</button>
+          <button type="submit" class="primary">Concluir configuração</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="loginScreen" style="display:none;">
+      <h2>Área do administrador</h2>
+      <p class="modal-sub">Informe o CPF e a senha do administrador para acessar o Relatório.</p>
+      <form id="formLogin">
+        <div class="field">
+          <label for="loginCpf">CPF</label>
+          <input type="text" id="loginCpf" placeholder="000.000.000-00" required>
+        </div>
+        <div class="field">
+          <label for="loginSenha">Senha</label>
+          <input type="text" id="loginSenha" maxlength="6" required>
+        </div>
+        <p class="hint" id="loginError" style="display:none; color:var(--rust);">CPF ou senha incorretos.</p>
+        <div class="modal-actions" style="justify-content:flex-end; padding-top:6px;">
+          <button type="button" class="secondary" id="cancelLogin">Cancelar</button>
+          <button type="submit" class="primary">Entrar</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="authLoading">
+      <p class="modal-sub">Carregando...</p>
+    </div>
+
+  </div>
+</div>
+
+<header class="top">
+  <div class="brand">
+    <div class="brand-mark"><img src="data:image/jpeg;base64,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" alt="Escola Municipal Nelson Ferreira Lima"></div>
+    <div>
+      <h1>Secretaria Escolar &mdash; Controle Interno</h1>
+      <p>Arquivo morto &amp; solicitações de transferência</p>
+    </div>
+  </div>
+  <div class="sync-status">
+    <span class="sync-dot" id="syncDot"></span>
+    <span id="syncLabel">dados sincronizados</span>
+    <button class="refresh-btn" id="adminLoginBtn">Área do administrador</button>
+    <button class="refresh-btn" id="refreshBtn">Atualizar agora</button>
+  </div>
+</header>
+
+<div id="configBanner" style="display:none; background:#FBE8E3; color:#8A2E1C; padding:12px clamp(16px,4vw,40px); font-size:.85rem; border-bottom:2px solid #B4432D;">
+  ⚠️ Este app ainda não está conectado à planilha do Google. Abra o código do arquivo, encontre a linha <code>const API_URL = 'https://script.google.com/macros/s/AKfycbxfbDSWaboRVLdXJC2yIoSIo_NKL8_5eMf1E-vttBf1DYP6DFXU2bqz0_H8XggNB2DA/exec';</code> e cole ali a URL do seu Apps Script publicado.
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="arquivo">Arquivo Morto</button>
+  <button class="tab" data-tab="transfer">Transferências</button>
+  <button class="tab" data-tab="relatorio" id="tabRelatorio" style="display:none;">Relatório</button>
+</div>
+
+<main>
+
+  <!-- ARQUIVO MORTO -->
+  <section class="panel active" id="panel-arquivo">
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" class="search" id="searchArquivo" placeholder="Buscar por nome, CPF ou data de nascimento...">
+      </div>
+      <button class="primary" id="btnNovoArquivo">+ Novo registro</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Protocolo</th>
+            <th>Nome do aluno</th>
+            <th>Data nasc.</th>
+            <th>CPF</th>
+            <th>Nome da mãe</th>
+            <th>Modalidade</th>
+            <th>Último ano</th>
+            <th>Caixa arquivo</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tbodyArquivo"></tbody>
+      </table>
+      <div class="empty" id="emptyArquivo" style="display:none;">
+        <span class="stamp">Nenhum registro ainda</span>
+        Cadastre o primeiro aluno do arquivo morto para começar.
+      </div>
+    </div>
+  </section>
+
+  <!-- TRANSFERENCIAS -->
+  <section class="panel" id="panel-transfer">
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" class="search" id="searchTransfer" placeholder="Buscar por nome ou CPF...">
+      </div>
+      <button class="primary" id="btnNovoTransfer">+ Nova solicitação</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Protocolo</th>
+            <th>Nome do aluno</th>
+            <th>CPF</th>
+            <th>Escola destino</th>
+            <th>Solicitação</th>
+            <th>Prazo (30 dias)</th>
+            <th>Status</th>
+            <th>Pendências</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tbodyTransfer"></tbody>
+      </table>
+      <div class="empty" id="emptyTransfer" style="display:none;">
+        <span class="stamp">Nenhuma solicitação ainda</span>
+        Registre a primeira solicitação de transferência para começar.
+      </div>
+    </div>
+  </section>
+
+  <!-- RELATORIO -->
+  <section class="panel" id="panel-relatorio">
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <div class="export-row">
+      <button class="secondary" id="btnExportArquivo">Exportar Arquivo Morto (CSV)</button>
+      <button class="secondary" id="btnExportTransfer">Exportar Transferências (CSV)</button>
+    </div>
+
+    <h3 class="section-title">Transferências em atraso</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Protocolo</th>
+            <th>Nome do aluno</th>
+            <th>Escola destino</th>
+            <th>Prazo</th>
+            <th>Pendências</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyAtrasadas"></tbody>
+      </table>
+      <div class="empty" id="emptyAtrasadas" style="display:none;">
+        <span class="stamp">Nenhuma transferência em atraso</span>
+        Tudo dentro do prazo por aqui.
+      </div>
+    </div>
+
+    <h3 class="section-title">Configurações de acesso (administrador)</h3>
+    <div class="table-wrap settings-card">
+      <div class="field-row">
+        <div class="field">
+          <label for="cfgAdminCpf">CPF do administrador</label>
+          <input type="text" id="cfgAdminCpf" placeholder="000.000.000-00">
+        </div>
+        <div class="field">
+          <label for="cfgAdminSenha">Senha do administrador (até 6 caracteres)</label>
+          <input type="text" id="cfgAdminSenha" maxlength="6" placeholder="Deixe em branco para manter a atual">
+        </div>
+      </div>
+      <button class="primary" id="btnSalvarConfig">Salvar configurações</button>
+      <p class="hint" id="cfgSavedMsg" style="display:none; color:var(--green); margin-top:8px;">Configurações salvas.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="note">
+  Os dados cadastrados aqui ficam salvos e são compartilhados entre todas as pessoas que acessam este mesmo link — ideal para a equipe da secretaria usar em conjunto. Como há dados sensíveis (CPF, filiação), use este link apenas com a equipe autorizada.
+</footer>
+
+<!-- MODAL ARQUIVO -->
+<div class="overlay" id="overlayArquivo">
+  <div class="modal">
+    <h2 id="modalArquivoTitle">Novo registro — Arquivo Morto</h2>
+    <p class="modal-sub">Preencha os dados do aluno para o arquivo morto.</p>
+    <form id="formArquivo">
+      <input type="hidden" id="arquivoId">
+      <div class="field">
+        <label for="arqNome">Nome do aluno</label>
+        <input type="text" id="arqNome" required>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="arqNasc">Data de nascimento</label>
+          <input type="date" id="arqNasc" required>
+        </div>
+        <div class="field">
+          <label for="arqCpf">CPF (opcional)</label>
+          <input type="text" id="arqCpf" placeholder="000.000.000-00">
+        </div>
+      </div>
+      <div class="field">
+        <label for="arqMae">Nome da mãe</label>
+        <input type="text" id="arqMae" required>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="arqModalidade">Modalidade</label>
+          <select id="arqModalidade">
+            <option value="Regular">Regular</option>
+            <option value="EJA">EJA</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="arqAno">Último ano de matrícula</label>
+          <input type="text" id="arqAno" placeholder="Ex: 2023" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="arqCaixa">Caixa arquivo</label>
+        <input type="text" id="arqCaixa" placeholder="Ex: Caixa 04" required>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="secondary" id="cancelArquivo">Cancelar</button>
+        <button type="submit" class="primary">Salvar registro</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL TRANSFERENCIA -->
+<div class="overlay" id="overlayTransfer">
+  <div class="modal">
+    <h2 id="modalTransferTitle">Nova solicitação de transferência</h2>
+    <p class="modal-sub">O prazo é calculado automaticamente: 30 dias a partir da data da solicitação.</p>
+    <form id="formTransfer">
+      <input type="hidden" id="transferId">
+      <div class="field">
+        <label for="trNome">Nome do aluno</label>
+        <input type="text" id="trNome" required>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="trNasc">Data de nascimento</label>
+          <input type="date" id="trNasc" required>
+        </div>
+        <div class="field">
+          <label for="trCpf">CPF</label>
+          <input type="text" id="trCpf" placeholder="000.000.000-00" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="trEscola">Escola de destino</label>
+        <input type="text" id="trEscola" required>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="trData">Data da solicitação</label>
+          <input type="date" id="trData" required>
+        </div>
+        <div class="field">
+          <label>Prazo final</label>
+          <input type="text" id="trPrazoDisplay" disabled>
+          <div class="hint">Calculado automaticamente</div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="trStatus">Status</label>
+        <select id="trStatus">
+          <option value="Pendente">Pendente</option>
+          <option value="Concluída">Concluída</option>
+          <option value="Cancelada">Cancelada</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="trPendencias">Pendências</label>
+        <textarea id="trPendencias" placeholder="Ex: aguardando histórico escolar assinado"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="secondary" id="cancelTransfer">Cancelar</button>
+        <button type="submit" class="primary">Salvar solicitação</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   CONFIGURAÇÃO — cole aqui a URL do seu Google Apps Script
+   (veja o guia de publicação para saber como conseguir essa URL)
+   ========================================================= */
+const API_URL = 'COLE_AQUI_A_URL_DO_SEU_APPS_SCRIPT';
+
+function withTimeout(promise, ms){
+  ms = ms || 10000;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('tempo esgotado')), ms))
+  ]);
+}
+
+async function apiGet(params){
+  const qs = new URLSearchParams(params).toString();
+  const res = await withTimeout(fetch(API_URL + '?' + qs));
+  const json = await res.json();
+  if(json && json.error) throw new Error(json.error);
+  return json;
+}
+async function apiPost(body){
+  const res = await withTimeout(fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS no Apps Script
+    body: JSON.stringify(body)
+  }));
+  const json = await res.json();
+  if(json && json.error) throw new Error(json.error);
+  return json;
+}
+
+let arquivoRecords = [];
+let transferRecords = [];
+let pollTimer = null;
+
+function setSyncStatus(state){
+  const dot = document.getElementById('syncDot');
+  const label = document.getElementById('syncLabel');
+  if(state === 'saving'){ dot.classList.add('saving'); label.textContent = 'salvando...'; }
+  else if(state === 'error'){ dot.classList.remove('saving'); dot.style.background = '#B4432D'; label.textContent = 'erro de conexão'; }
+  else { dot.classList.remove('saving'); dot.style.background=''; label.textContent = 'dados sincronizados'; }
+}
+
+function checkApiConfigured(){
+  if(!API_URL || API_URL.indexOf('COLE_AQUI') !== -1){
+    const banner = document.getElementById('configBanner');
+    if(banner) banner.style.display = 'block';
+    setSyncStatus('error');
+    document.getElementById('syncLabel').textContent = 'não configurado';
+    return false;
+  }
+  return true;
+}
+
+async function loadAll(showSaving){
+  if(!checkApiConfigured()) return;
+  try{
+    if(showSaving) setSyncStatus('saving');
+    const [arq, tr] = await Promise.all([
+      apiGet({action:'list', sheet:'arquivo'}).catch(() => []),
+      apiGet({action:'list', sheet:'transferencias'}).catch(() => [])
+    ]);
+    arquivoRecords = Array.isArray(arq) ? arq : [];
+    transferRecords = Array.isArray(tr) ? tr : [];
+    renderArquivo();
+    renderTransfer();
+    setSyncStatus('ok');
+  }catch(e){
+    console.error('Erro ao carregar dados', e);
+    setSyncStatus('error');
+  }
+}
+
+function fmtDate(iso){
+  if(!iso) return '—';
+  const [y,m,d] = String(iso).slice(0,10).split('-');
+  if(!y||!m||!d) return '—';
+  return `${d}/${m}/${y}`;
+}
+function addDays(iso, days){
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0,10);
+}
+function protocolo(id){
+  return '#' + String(id).slice(-5);
+}
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : str;
+  return div.innerHTML;
+}
+
+/* ---------- ARQUIVO MORTO ---------- */
+function renderArquivo(){
+  const term = document.getElementById('searchArquivo').value.trim().toLowerCase();
+  const tbody = document.getElementById('tbodyArquivo');
+  const filtered = arquivoRecords.filter(r =>
+    !term ||
+    (r.nome||'').toLowerCase().includes(term) ||
+    (r.cpf||'').toLowerCase().includes(term) ||
+    fmtDate(r.nascimento).includes(term) ||
+    (r.nascimento||'').includes(term)
+  ).sort((a,b) => (a.nome||'').localeCompare(b.nome||''));
+
+  document.getElementById('emptyArquivo').style.display = filtered.length ? 'none' : 'block';
+  tbody.innerHTML = filtered.map(r => `
+    <tr>
+      <td><span class="protocolo">${protocolo(r.id)}</span></td>
+      <td class="name-cell">${escapeHtml(r.nome)}</td>
+      <td>${fmtDate(r.nascimento)}</td>
+      <td>${escapeHtml(r.cpf)}</td>
+      <td>${escapeHtml(r.mae)}</td>
+      <td>${escapeHtml(r.modalidade)}</td>
+      <td>${escapeHtml(r.ultimoAno)}</td>
+      <td>${escapeHtml(r.caixa)}</td>
+      <td>
+        <div class="row-actions">
+          <button class="icon-btn" onclick="editArquivo('${r.id}')">Editar</button>
+          <button class="icon-btn danger" onclick="deleteArquivo('${r.id}')">Excluir</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+  if(typeof renderRelatorio === 'function') renderRelatorio();
+}
+
+function openArquivoModal(record){
+  document.getElementById('modalArquivoTitle').textContent = record ? 'Editar registro — Arquivo Morto' : 'Novo registro — Arquivo Morto';
+  document.getElementById('arquivoId').value = record ? record.id : '';
+  document.getElementById('arqNome').value = record ? record.nome : '';
+  document.getElementById('arqNasc').value = record ? record.nascimento : '';
+  document.getElementById('arqCpf').value = record ? record.cpf : '';
+  document.getElementById('arqMae').value = record ? record.mae : '';
+  document.getElementById('arqModalidade').value = record ? record.modalidade : 'Regular';
+  document.getElementById('arqAno').value = record ? record.ultimoAno : '';
+  document.getElementById('arqCaixa').value = record ? record.caixa : '';
+  document.getElementById('overlayArquivo').classList.add('active');
+}
+function closeArquivoModal(){ document.getElementById('overlayArquivo').classList.remove('active'); }
+
+function editArquivo(id){
+  const rec = arquivoRecords.find(r => r.id === id);
+  if(rec) openArquivoModal(rec);
+}
+function deleteArquivo(id){
+  if(!confirm('Excluir este registro do arquivo morto? Esta ação não pode ser desfeita.')) return;
+  arquivoRecords = arquivoRecords.filter(r => r.id !== id);
+  renderArquivo();
+  setSyncStatus('saving');
+  apiPost({action:'delete', sheet:'arquivo', id})
+    .then(() => setSyncStatus('ok'))
+    .catch(err => { console.error(err); setSyncStatus('error'); });
+}
+
+document.getElementById('btnNovoArquivo').addEventListener('click', () => openArquivoModal(null));
+document.getElementById('cancelArquivo').addEventListener('click', closeArquivoModal);
+document.getElementById('overlayArquivo').addEventListener('click', e => { if(e.target.id === 'overlayArquivo') closeArquivoModal(); });
+document.getElementById('searchArquivo').addEventListener('input', renderArquivo);
+
+document.getElementById('formArquivo').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = document.getElementById('arquivoId').value;
+  const data = {
+    id: id || (Date.now().toString() + Math.floor(Math.random()*1000)),
+    nome: document.getElementById('arqNome').value.trim(),
+    nascimento: document.getElementById('arqNasc').value,
+    cpf: document.getElementById('arqCpf').value.trim(),
+    mae: document.getElementById('arqMae').value.trim(),
+    modalidade: document.getElementById('arqModalidade').value,
+    ultimoAno: document.getElementById('arqAno').value.trim(),
+    caixa: document.getElementById('arqCaixa').value.trim(),
+  };
+  if(id){
+    arquivoRecords = arquivoRecords.map(r => r.id === id ? data : r);
+  } else {
+    arquivoRecords.push(data);
+  }
+  closeArquivoModal();
+  renderArquivo();
+  setSyncStatus('saving');
+  apiPost({action: id ? 'update' : 'add', sheet:'arquivo', data})
+    .then(() => setSyncStatus('ok'))
+    .catch(err => { console.error(err); setSyncStatus('error'); });
+});
+
+/* ---------- TRANSFERENCIAS ---------- */
+function statusBadgeClass(status){
+  if(status === 'Concluída') return 'concluida';
+  if(status === 'Cancelada') return 'cancelada';
+  return 'pendente';
+}
+function isAtrasado(rec){
+  if(rec.status !== 'Pendente') return false;
+  const today = new Date().toISOString().slice(0,10);
+  return today > rec.prazo;
+}
+
+function renderTransfer(){
+  const term = document.getElementById('searchTransfer').value.trim().toLowerCase();
+  const tbody = document.getElementById('tbodyTransfer');
+  const filtered = transferRecords.filter(r =>
+    !term || (r.nome||'').toLowerCase().includes(term) || (r.cpf||'').toLowerCase().includes(term)
+  ).sort((a,b) => (a.prazo || '').localeCompare(b.prazo || ''));
+
+  document.getElementById('emptyTransfer').style.display = filtered.length ? 'none' : 'block';
+  tbody.innerHTML = filtered.map(r => `
+    <tr>
+      <td><span class="protocolo">${protocolo(r.id)}</span></td>
+      <td class="name-cell">${escapeHtml(r.nome)}</td>
+      <td>${escapeHtml(r.cpf)}</td>
+      <td>${escapeHtml(r.escola)}</td>
+      <td>${fmtDate(r.dataSolicitacao)}</td>
+      <td>${fmtDate(r.prazo)}</td>
+      <td>
+        <span class="badge ${statusBadgeClass(r.status)}">${escapeHtml(r.status)}</span>
+        ${isAtrasado(r) ? '<span class="badge atrasado">Atrasado</span>' : ''}
+      </td>
+      <td class="sub">${escapeHtml(r.pendencias) || '—'}</td>
+      <td>
+        <div class="row-actions">
+          <button class="icon-btn" onclick="editTransfer('${r.id}')">Editar</button>
+          <button class="icon-btn danger" onclick="deleteTransfer('${r.id}')">Excluir</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+  if(typeof renderRelatorio === 'function') renderRelatorio();
+}
+
+function updatePrazoDisplay(){
+  const data = document.getElementById('trData').value;
+  const display = document.getElementById('trPrazoDisplay');
+  if(data){
+    display.value = fmtDate(addDays(data, 30));
+  } else {
+    display.value = '';
+  }
+}
+
+function openTransferModal(record){
+  document.getElementById('modalTransferTitle').textContent = record ? 'Editar solicitação de transferência' : 'Nova solicitação de transferência';
+  document.getElementById('transferId').value = record ? record.id : '';
+  document.getElementById('trNome').value = record ? record.nome : '';
+  document.getElementById('trNasc').value = record ? record.nascimento : '';
+  document.getElementById('trCpf').value = record ? record.cpf : '';
+  document.getElementById('trEscola').value = record ? record.escola : '';
+  document.getElementById('trData').value = record ? record.dataSolicitacao : '';
+  document.getElementById('trStatus').value = record ? record.status : 'Pendente';
+  document.getElementById('trPendencias').value = record ? record.pendencias : '';
+  updatePrazoDisplay();
+  document.getElementById('overlayTransfer').classList.add('active');
+}
+function closeTransferModal(){ document.getElementById('overlayTransfer').classList.remove('active'); }
+
+function editTransfer(id){
+  const rec = transferRecords.find(r => r.id === id);
+  if(rec) openTransferModal(rec);
+}
+function deleteTransfer(id){
+  if(!confirm('Excluir esta solicitação de transferência? Esta ação não pode ser desfeita.')) return;
+  transferRecords = transferRecords.filter(r => r.id !== id);
+  renderTransfer();
+  setSyncStatus('saving');
+  apiPost({action:'delete', sheet:'transferencias', id})
+    .then(() => setSyncStatus('ok'))
+    .catch(err => { console.error(err); setSyncStatus('error'); });
+}
+
+document.getElementById('btnNovoTransfer').addEventListener('click', () => openTransferModal(null));
+document.getElementById('cancelTransfer').addEventListener('click', closeTransferModal);
+document.getElementById('overlayTransfer').addEventListener('click', e => { if(e.target.id === 'overlayTransfer') closeTransferModal(); });
+document.getElementById('searchTransfer').addEventListener('input', renderTransfer);
+document.getElementById('trData').addEventListener('change', updatePrazoDisplay);
+
+document.getElementById('formTransfer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = document.getElementById('transferId').value;
+  const dataSolicitacao = document.getElementById('trData').value;
+  const data = {
+    id: id || (Date.now().toString() + Math.floor(Math.random()*1000)),
+    nome: document.getElementById('trNome').value.trim(),
+    nascimento: document.getElementById('trNasc').value,
+    cpf: document.getElementById('trCpf').value.trim(),
+    escola: document.getElementById('trEscola').value.trim(),
+    dataSolicitacao: dataSolicitacao,
+    prazo: addDays(dataSolicitacao, 30),
+    status: document.getElementById('trStatus').value,
+    pendencias: document.getElementById('trPendencias').value.trim(),
+  };
+  if(id){
+    transferRecords = transferRecords.map(r => r.id === id ? data : r);
+  } else {
+    transferRecords.push(data);
+  }
+  closeTransferModal();
+  renderTransfer();
+  setSyncStatus('saving');
+  apiPost({action: id ? 'update' : 'add', sheet:'transferencias', data})
+    .then(() => setSyncStatus('ok'))
+    .catch(err => { console.error(err); setSyncStatus('error'); });
+});
+
+/* ---------- TABS ---------- */
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+document.getElementById('refreshBtn').addEventListener('click', () => loadAll(true));
+
+/* ---------- RELATORIO ---------- */
+function renderRelatorio(){
+  const totalArquivo = arquivoRecords.length;
+  const totalTransfer = transferRecords.length;
+  const pendentes = transferRecords.filter(r => r.status === 'Pendente').length;
+  const concluidas = transferRecords.filter(r => r.status === 'Concluída').length;
+  const canceladas = transferRecords.filter(r => r.status === 'Cancelada').length;
+  const atrasadasList = transferRecords.filter(isAtrasado);
+
+  const cards = [
+    ['Registros no Arquivo Morto', totalArquivo, ''],
+    ['Solicitações de Transferência', totalTransfer, ''],
+    ['Pendentes', pendentes, 'accent-amber'],
+    ['Concluídas', concluidas, 'accent-green'],
+    ['Canceladas', canceladas, ''],
+    ['Em atraso', atrasadasList.length, 'accent-rust'],
+  ];
+  const grid = document.getElementById('statsGrid');
+  if(grid){
+    grid.innerHTML = cards.map(([label,num,accent]) => `
+      <div class="stat-card ${accent}">
+        <div class="stat-num">${num}</div>
+        <div class="stat-label">${label}</div>
+      </div>
+    `).join('');
+  }
+
+  const tbody = document.getElementById('tbodyAtrasadas');
+  const emptyAtrasadas = document.getElementById('emptyAtrasadas');
+  if(tbody){
+    emptyAtrasadas.style.display = atrasadasList.length ? 'none' : 'block';
+    tbody.innerHTML = atrasadasList.map(r => `
+      <tr>
+        <td><span class="protocolo">${protocolo(r.id)}</span></td>
+        <td class="name-cell">${escapeHtml(r.nome)}</td>
+        <td>${escapeHtml(r.escola)}</td>
+        <td>${fmtDate(r.prazo)}</td>
+        <td class="sub">${escapeHtml(r.pendencias) || '—'}</td>
+      </tr>
+    `).join('');
+  }
+}
+
+function escapeCsv(val){
+  val = (val == null ? '' : String(val));
+  if(val.includes(';') || val.includes('"') || val.includes('\n')){
+    val = '"' + val.replace(/"/g, '""') + '"';
+  }
+  return val;
+}
+function downloadCsv(filename, headers, rows){
+  const csv = headers.join(';') + '\n' + rows.map(r => r.map(escapeCsv).join(';')).join('\n');
+  const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('btnExportArquivo').addEventListener('click', () => {
+  downloadCsv(
+    'arquivo_morto.csv',
+    ['Nome do aluno','Data de nascimento','CPF','Nome da mãe','Modalidade','Último ano de matrícula','Caixa arquivo'],
+    arquivoRecords.map(r => [r.nome, fmtDate(r.nascimento), r.cpf, r.mae, r.modalidade, r.ultimoAno, r.caixa])
+  );
+});
+document.getElementById('btnExportTransfer').addEventListener('click', () => {
+  downloadCsv(
+    'transferencias.csv',
+    ['Nome do aluno','CPF','Escola destino','Data solicitação','Prazo','Status','Em atraso','Pendências'],
+    transferRecords.map(r => [r.nome, r.cpf, r.escola, fmtDate(r.dataSolicitacao), fmtDate(r.prazo), r.status, isAtrasado(r) ? 'Sim' : 'Não', r.pendencias])
+  );
+});
+
+document.getElementById('btnSalvarConfig').addEventListener('click', () => {
+  const novoAdminCpf = normalizeCpf(document.getElementById('cfgAdminCpf').value);
+  const novaAdminSenha = document.getElementById('cfgAdminSenha').value.trim().slice(0,6);
+
+  if(novoAdminCpf) authConfig.adminCpf = novoAdminCpf;
+  if(novaAdminSenha) authConfig.adminSenha = novaAdminSenha;
+
+  document.getElementById('cfgAdminSenha').value = '';
+  document.getElementById('cfgSavedMsg').style.display = 'block';
+  setTimeout(() => { document.getElementById('cfgSavedMsg').style.display = 'none'; }, 3000);
+
+  apiPost({action:'setConfig', data: authConfig})
+    .catch(err => { console.error(err); alert('Não foi possível salvar as configurações agora. Verifique a conexão e tente de novo.'); });
+});
+
+/* ---------- ADMIN LOGIN (only gates the Relatório tab) ---------- */
+let isAdmin = false;
+let authConfig = null;
+
+function normalizeCpf(v){ return (v || '').replace(/\D/g, ''); }
+
+async function loadAuthConfig(){
+  try{
+    const res = await apiGet({action:'getConfig'});
+    authConfig = (res && res.adminCpf) ? res : null;
+  }catch(e){
+    authConfig = null;
+  }
+}
+
+async function openAdminModal(){
+  if(!checkApiConfigured()){
+    alert('Configure a URL do Google Apps Script no código do app antes de usar a área do administrador.');
+    return;
+  }
+  document.getElementById('setupScreen').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('authLoading').style.display = 'block';
+  document.getElementById('authOverlay').classList.add('active');
+
+  await loadAuthConfig();
+
+  document.getElementById('authLoading').style.display = 'none';
+  if(!authConfig){
+    document.getElementById('setupScreen').style.display = 'block';
+  } else {
+    document.getElementById('loginScreen').style.display = 'block';
+  }
+}
+function closeAdminModal(){
+  document.getElementById('authOverlay').classList.remove('active');
+}
+
+function unlockRelatorio(){
+  isAdmin = true;
+  document.getElementById('tabRelatorio').style.display = 'inline-block';
+  document.getElementById('cfgAdminCpf').value = authConfig.adminCpf || '';
+  closeAdminModal();
+  renderRelatorio();
+}
+
+document.getElementById('adminLoginBtn').addEventListener('click', openAdminModal);
+document.getElementById('cancelSetup').addEventListener('click', closeAdminModal);
+document.getElementById('cancelLogin').addEventListener('click', closeAdminModal);
+
+document.getElementById('formSetup').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const adminCpf = normalizeCpf(document.getElementById('setupAdminCpf').value);
+  const adminSenha = document.getElementById('setupAdminSenha').value.trim().slice(0,6);
+
+  authConfig = { adminCpf, adminSenha };
+  unlockRelatorio();
+
+  apiPost({action:'setConfig', data: authConfig})
+    .catch(err => console.error('Erro ao salvar configuração do administrador', err));
+});
+
+document.getElementById('formLogin').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const cpf = normalizeCpf(document.getElementById('loginCpf').value);
+  const senha = document.getElementById('loginSenha').value.trim().slice(0,6);
+
+  const ok = cpf && authConfig.adminCpf && cpf === authConfig.adminCpf && senha === authConfig.adminSenha;
+  if(!ok){
+    document.getElementById('loginError').style.display = 'block';
+    return;
+  }
+  document.getElementById('loginError').style.display = 'none';
+  unlockRelatorio();
+});
+
+/* App data loads immediately for everyone — no login required to use Arquivo Morto / Transferências */
+checkApiConfigured();
+loadAll(true);
+pollTimer = setInterval(() => loadAll(false), 20000);
+</script>
+
+</body>
+</html>
